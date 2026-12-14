@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "com.neugran.cerium.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"RegistryLoadTaskMixin",
+		"AnvilMenuMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

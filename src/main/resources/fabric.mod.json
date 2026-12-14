@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "cerium",
+	"version": "${version}",
+	"name": "Cerium",
+	"description": "Server-side Fabric mod that dynamically expands enchantment max levels and configures anvil cost limits.",
+	"authors": [
+		"Seunghwan Hwang"
+	],
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.neugran.cerium.CeriumMod"
+		]
+	},
+	"mixins": [
+		"cerium.mixins.json"
+	],
+	"accessWidener": "cerium.accesswidener",
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "${minecraft_version}",
+		"java": ">=25"
+	}
+}
