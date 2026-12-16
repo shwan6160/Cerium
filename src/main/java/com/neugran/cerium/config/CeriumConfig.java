@@ -17,6 +17,7 @@ public final class CeriumConfig {
 	private int anvilCostCap;
 	private boolean disableTooExpensive;
 	private int tooExpensiveLimit;
+	private ResourcePackConfig resourcePack;
 
 	public CeriumConfig() {
 		this(
@@ -25,7 +26,8 @@ public final class CeriumConfig {
 			new LinkedHashMap<>(),
 			DEFAULT_ANVIL_COST_CAP,
 			true,
-			DEFAULT_TOO_EXPENSIVE_LIMIT
+			DEFAULT_TOO_EXPENSIVE_LIMIT,
+			ResourcePackConfig.defaults()
 		);
 	}
 
@@ -37,12 +39,33 @@ public final class CeriumConfig {
 		boolean disableTooExpensive,
 		int tooExpensiveLimit
 	) {
+		this(
+			defaultMaxLevel,
+			excludeSingleLevelEnchantments,
+			enchantmentMaxLevels,
+			anvilCostCap,
+			disableTooExpensive,
+			tooExpensiveLimit,
+			ResourcePackConfig.defaults()
+		);
+	}
+
+	public CeriumConfig(
+		int defaultMaxLevel,
+		boolean excludeSingleLevelEnchantments,
+		Map<String, Integer> enchantmentMaxLevels,
+		int anvilCostCap,
+		boolean disableTooExpensive,
+		int tooExpensiveLimit,
+		ResourcePackConfig resourcePack
+	) {
 		this.defaultMaxLevel = clampEnchantmentLevel(defaultMaxLevel);
 		this.excludeSingleLevelEnchantments = excludeSingleLevelEnchantments;
 		this.enchantmentMaxLevels = sanitizeOverrides(enchantmentMaxLevels);
 		this.anvilCostCap = Math.max(0, anvilCostCap);
 		this.disableTooExpensive = disableTooExpensive;
 		this.tooExpensiveLimit = Math.max(1, tooExpensiveLimit);
+		this.resourcePack = resourcePack == null ? ResourcePackConfig.defaults() : resourcePack.sanitized();
 	}
 
 	public static CeriumConfig defaults() {
@@ -56,7 +79,8 @@ public final class CeriumConfig {
 			this.enchantmentMaxLevels,
 			this.anvilCostCap,
 			this.disableTooExpensive,
-			this.tooExpensiveLimit
+			this.tooExpensiveLimit,
+			this.resourcePack
 		);
 	}
 
@@ -106,5 +130,102 @@ public final class CeriumConfig {
 
 	public int tooExpensiveLimit() {
 		return tooExpensiveLimit;
+	}
+
+	public ResourcePackConfig resourcePack() {
+		return resourcePack == null ? ResourcePackConfig.defaults() : resourcePack;
+	}
+
+	public static final class ResourcePackConfig {
+		private boolean enabled;
+		private String publicUrl;
+		private boolean required;
+		private String prompt;
+		private EmbeddedHttpConfig embeddedHttp;
+
+		public ResourcePackConfig() {
+			this(true, "", false, "", EmbeddedHttpConfig.defaults());
+		}
+
+		public ResourcePackConfig(
+			boolean enabled,
+			String publicUrl,
+			boolean required,
+			String prompt,
+			EmbeddedHttpConfig embeddedHttp
+		) {
+			this.enabled = enabled;
+			this.publicUrl = publicUrl == null ? "" : publicUrl.trim();
+			this.required = required;
+			this.prompt = prompt == null ? "" : prompt.trim();
+			this.embeddedHttp = embeddedHttp == null ? EmbeddedHttpConfig.defaults() : embeddedHttp.sanitized();
+		}
+
+		public static ResourcePackConfig defaults() {
+			return new ResourcePackConfig();
+		}
+
+		public ResourcePackConfig sanitized() {
+			return new ResourcePackConfig(enabled, publicUrl, required, prompt, embeddedHttp);
+		}
+
+		public boolean enabled() {
+			return enabled;
+		}
+
+		public String publicUrl() {
+			return publicUrl;
+		}
+
+		public boolean required() {
+			return required;
+		}
+
+		public String prompt() {
+			return prompt;
+		}
+
+		public EmbeddedHttpConfig embeddedHttp() {
+			return embeddedHttp == null ? EmbeddedHttpConfig.defaults() : embeddedHttp;
+		}
+	}
+
+	public static final class EmbeddedHttpConfig {
+		public static final String DEFAULT_BIND_HOST = "127.0.0.1";
+		public static final int DEFAULT_PORT = 25580;
+
+		private boolean enabled;
+		private String bindHost;
+		private int port;
+
+		public EmbeddedHttpConfig() {
+			this(false, DEFAULT_BIND_HOST, DEFAULT_PORT);
+		}
+
+		public EmbeddedHttpConfig(boolean enabled, String bindHost, int port) {
+			this.enabled = enabled;
+			this.bindHost = (bindHost == null || bindHost.isBlank()) ? DEFAULT_BIND_HOST : bindHost.trim();
+			this.port = Math.clamp(port, 1, 65535);
+		}
+
+		public static EmbeddedHttpConfig defaults() {
+			return new EmbeddedHttpConfig();
+		}
+
+		public EmbeddedHttpConfig sanitized() {
+			return new EmbeddedHttpConfig(enabled, bindHost, port);
+		}
+
+		public boolean enabled() {
+			return enabled;
+		}
+
+		public String bindHost() {
+			return bindHost;
+		}
+
+		public int port() {
+			return port;
+		}
 	}
 }

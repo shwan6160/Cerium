@@ -5,7 +5,13 @@
 	"mixins": [
 		"RegistryLoadTaskMixin",
 		"AnvilMenuMixin",
-		"BuiltInPackSourceMixin"
+		"BuiltInPackSourceMixin",
+		"PlayerListMixin",
+		"MinecraftServerMixin",
+		"CommandsMixin"
+	],
+	"client": [
+		"client.ClientPackSourceMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
