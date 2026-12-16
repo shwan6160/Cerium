@@ -14,6 +14,39 @@ loom {
 	accessWidenerPath = file('src/main/resources/cerium.accesswidener')
 }
 
+sourceSets {
+	main {
+		resources {
+			srcDirs += ['src/main/generated']
+		}
+	}
+	datagen {
+		java {
+			srcDirs = ['src/datagen/java']
+		}
+		compileClasspath += main.compileClasspath
+		runtimeClasspath += main.runtimeClasspath
+	}
+	test {
+		compileClasspath += datagen.output
+		runtimeClasspath += datagen.output
+	}
+}
+
+tasks.register('runDatagen', JavaExec) {
+	group = 'fabric'
+	description = 'Generates minecraft namespace recipe overrides for trapdoors and stairs.'
+	dependsOn tasks.named('datagenClasses')
+	classpath = sourceSets.datagen.runtimeClasspath
+	mainClass = 'com.neugran.cerium.datagen.CeriumRecipeDatagen'
+	doFirst {
+		def minecraftJars = configurations.compileClasspath.files.findAll { file ->
+			file.name.endsWith('.jar') && file.name.contains('minecraft')
+		}.collect { it.absolutePath }
+		args = [file('src/main/generated').absolutePath] + minecraftJars
+	}
+}
+
 repositories {
 	mavenCentral()
 }
