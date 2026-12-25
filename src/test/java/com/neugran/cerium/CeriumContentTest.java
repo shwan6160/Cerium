@@ -1,14 +1,24 @@
 package com.neugran.cerium;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.neugran.cerium.content.CeriumContentLoader;
 import com.neugran.cerium.content.CeriumContentRegistry;
 import com.neugran.cerium.content.CeriumHttpPackServer;
 import com.neugran.cerium.content.CeriumPackGenerator;
+import com.neugran.cerium.content.PaintingDefinition;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
+import net.minecraft.server.packs.repository.PackCompatibility;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,6 +32,7 @@ import java.util.zip.ZipFile;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,7 +49,7 @@ class CeriumContentTest {
 		Files.createDirectories(discsDir);
 		Files.createDirectories(langDir);
 
-		Files.write(foodsDir.resolve("apple_pie.png"), new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47});
+		ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB), "png", foodsDir.resolve("apple_pie.png").toFile());
 		Files.writeString(foodsDir.resolve("apple_pie.json"), """
 			{
 			  "id": "apple_pie",
@@ -67,7 +78,7 @@ class CeriumContentTest {
 			}
 			""", StandardCharsets.UTF_8);
 
-		Files.write(discsDir.resolve("midnight.png"), new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47});
+		ImageIO.write(new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB), "jpg", discsDir.resolve("midnight.jpg").toFile());
 		Files.write(discsDir.resolve("midnight.ogg"), new byte[]{0x4F, 0x67, 0x67, 0x53});
 		Files.writeString(discsDir.resolve("midnight.json"), """
 			{
@@ -80,7 +91,7 @@ class CeriumContentTest {
 			    "en_us": "Neugran - Midnight",
 			    "ko_kr": "Neugran - 미드나잇"
 			  },
-			  "texture": "midnight.png",
+			  "texture": "midnight.jpg",
 			  "sound": "midnight.ogg",
 			  "lengthSeconds": 185.0,
 			  "comparatorOutput": 15,
@@ -142,6 +153,18 @@ class CeriumContentTest {
 
 		try (ZipFile zip = new ZipFile(zipPath.toFile())) {
 			assertNotNull(zip.getEntry("pack.mcmeta"));
+			SharedConstants.tryDetectVersion();
+			Bootstrap.bootStrap();
+			String mcmetaJson = new String(zip.getInputStream(zip.getEntry("pack.mcmeta")).readAllBytes(), StandardCharsets.UTF_8);
+			JsonObject packSection = JsonParser.parseString(mcmetaJson).getAsJsonObject().getAsJsonObject("pack");
+			var parsedMeta = PackMetadataSection.CLIENT_TYPE.codec().parse(JsonOps.INSTANCE, packSection);
+			assertTrue(parsedMeta.isSuccess(), "pack.mcmeta must parse cleanly for 26.4 client: " + parsedMeta.error());
+			PackCompatibility compat = PackCompatibility.forVersion(
+				parsedMeta.getOrThrow().supportedFormats(),
+				SharedConstants.getCurrentVersion().packVersion(PackType.CLIENT_RESOURCES)
+			);
+			assertEquals(PackCompatibility.COMPATIBLE, compat);
+
 			assertNotNull(zip.getEntry("assets/cerium/items/apple_pie.json"));
 			assertNotNull(zip.getEntry("assets/cerium/models/item/apple_pie.json"));
 			assertNotNull(zip.getEntry("assets/cerium/textures/item/apple_pie.png"));
@@ -188,5 +211,106 @@ class CeriumContentTest {
 		} finally {
 			httpServer.stop();
 		}
+	}
+
+	@Test
+	void loadsDropInAndJsonPaintingsAndConvertsJpgToPng() throws IOException {
+		Path paintingsDir = tempDir.resolve("paintings");
+		Files.createDirectories(paintingsDir);
+
+		// 1. Drop-in PNG with explicit _WxH suffix
+		BufferedImage signImg = new BufferedImage(64, 16, BufferedImage.TYPE_INT_ARGB);
+		ImageIO.write(signImg, "png", paintingsDir.resolve("station_sign_4x1.png").toFile());
+
+		// 2. Drop-in JPG without suffix (600x200 -> 3x1 inferred, converted to PNG)
+		BufferedImage bannerImg = new BufferedImage(600, 200, BufferedImage.TYPE_INT_RGB);
+		ImageIO.write(bannerImg, "jpg", paintingsDir.resolve("banner.jpg").toFile());
+
+		// 3. Explicit JSON painting with i18n, placeable=false, and recipe
+		BufferedImage rulesImg = new BufferedImage(64, 48, BufferedImage.TYPE_INT_ARGB);
+		ImageIO.write(rulesImg, "png", paintingsDir.resolve("rules.png").toFile());
+		Files.writeString(paintingsDir.resolve("rules.json"), """
+			{
+			  "id": "rules",
+			  "image": "rules.png",
+			  "width": 4,
+			  "height": 3,
+			  "title": { "en_us": "Server Rules", "ko_kr": "서버 규칙" },
+			  "author": { "en_us": "Admin", "ko_kr": "관리자" },
+			  "placeable": false,
+			  "recipe": {
+			    "type": "shapeless",
+			    "ingredients": ["minecraft:painting", "minecraft:paper"]
+			  }
+			}
+			""", StandardCharsets.UTF_8);
+
+		CeriumContentRegistry registry = CeriumContentLoader.load(tempDir);
+		assertEquals(3, registry.paintings().size());
+
+		PaintingDefinition sign = registry.paintings().get("station_sign");
+		assertNotNull(sign);
+		assertEquals(4, sign.width());
+		assertEquals(1, sign.height());
+		assertEquals("Station Sign", sign.title().fallback());
+		assertTrue(sign.placeable());
+
+		PaintingDefinition banner = registry.paintings().get("banner");
+		assertNotNull(banner);
+		assertEquals(3, banner.width());
+		assertEquals(1, banner.height());
+
+		PaintingDefinition rules = registry.paintings().get("rules");
+		assertNotNull(rules);
+		assertEquals(4, rules.width());
+		assertEquals(3, rules.height());
+		assertFalse(rules.placeable());
+
+		Map<String, byte[]> serverData = CeriumPackGenerator.buildServerDataEntries(registry);
+		assertTrue(serverData.containsKey("data/cerium/painting_variant/station_sign.json"));
+		assertTrue(serverData.containsKey("data/cerium/painting_variant/banner.json"));
+		assertTrue(serverData.containsKey("data/cerium/painting_variant/rules.json"));
+		assertTrue(serverData.containsKey("data/cerium/recipe/rules.json"));
+		assertTrue(serverData.containsKey("data/minecraft/tags/painting_variant/placeable.json"));
+
+		JsonObject placeableTag = JsonParser.parseString(
+			new String(serverData.get("data/minecraft/tags/painting_variant/placeable.json"), StandardCharsets.UTF_8)
+		).getAsJsonObject();
+		assertFalse(placeableTag.get("replace").getAsBoolean());
+		JsonArray values = placeableTag.getAsJsonArray("values");
+		assertEquals(2, values.size());
+
+		JsonObject rulesRecipe = JsonParser.parseString(
+			new String(serverData.get("data/cerium/recipe/rules.json"), StandardCharsets.UTF_8)
+		).getAsJsonObject();
+		JsonObject result = rulesRecipe.getAsJsonObject("result");
+		assertEquals("minecraft:painting", result.get("id").getAsString());
+		assertEquals("cerium:rules", result.getAsJsonObject("components").get("minecraft:painting/variant").getAsString());
+
+		Map<String, byte[]> clientAssets = CeriumPackGenerator.buildClientAssetEntries(registry);
+		assertTrue(clientAssets.containsKey("assets/cerium/textures/painting/station_sign.png"));
+		assertTrue(clientAssets.containsKey("assets/cerium/textures/painting/banner.png"));
+		assertTrue(clientAssets.containsKey("assets/cerium/textures/painting/rules.png"));
+
+		// Verify converted JPG has valid PNG magic bytes
+		byte[] convertedPng = clientAssets.get("assets/cerium/textures/painting/banner.png");
+		assertEquals((byte) 0x89, convertedPng[0]);
+		assertEquals((byte) 0x50, convertedPng[1]);
+		assertEquals((byte) 0x4E, convertedPng[2]);
+		assertEquals((byte) 0x47, convertedPng[3]);
+
+		JsonObject ko = JsonParser.parseString(
+			new String(clientAssets.get("assets/cerium/lang/ko_kr.json"), StandardCharsets.UTF_8)
+		).getAsJsonObject();
+		assertEquals("서버 규칙", ko.get("painting.cerium.rules.title").getAsString());
+		assertEquals("관리자", ko.get("painting.cerium.rules.author").getAsString());
+	}
+
+	@Test
+	void infersPaintingBlockSizesFromPixelDimensions() {
+		assertArrayEquals(new int[]{3, 2}, CeriumContentLoader.inferPaintingSizeFromPixels(48, 32));
+		assertArrayEquals(new int[]{1, 1}, CeriumContentLoader.inferPaintingSizeFromPixels(512, 512));
+		assertArrayEquals(new int[]{3, 1}, CeriumContentLoader.inferPaintingSizeFromPixels(1200, 400));
+		assertArrayEquals(new int[]{4, 3}, CeriumContentLoader.inferPaintingSizeFromPixels(800, 600));
 	}
 }

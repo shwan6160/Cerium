@@ -51,10 +51,11 @@ public final class CeriumContentManager {
 		}
 
 		LOGGER.info(
-			"Cerium content loaded from {} (foods={}, discs={}, serverDataFiles={}, resourcePackReady={})",
+			"Cerium content loaded from {} (foods={}, discs={}, paintings={}, serverDataFiles={}, resourcePackReady={})",
 			ceriumDir,
 			loaded.foods().size(),
 			loaded.discs().size(),
+			loaded.paintings().size(),
 			serverDataEntries.size(),
 			builtResourcePack != null
 		);

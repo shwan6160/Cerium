@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,9 +14,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -122,6 +127,17 @@ public final class CeriumPackGenerator {
 		return stack;
 	}
 
+	public static JsonObject buildPaintingItemStackJson(PaintingDefinition painting, int count) {
+		JsonObject stack = new JsonObject();
+		stack.addProperty("id", "minecraft:painting");
+		stack.addProperty("count", Math.clamp(count, 1, 64));
+
+		JsonObject components = new JsonObject();
+		components.addProperty("minecraft:painting/variant", NAMESPACE + ":" + painting.id());
+		stack.add("components", components);
+		return stack;
+	}
+
 	public static JsonObject buildItemStackJson(CeriumContentRegistry registry, String id, int count) {
 		FoodDefinition food = registry.foods().get(id);
 		if (food != null) {
@@ -130,6 +146,10 @@ public final class CeriumPackGenerator {
 		DiscDefinition disc = registry.discs().get(id);
 		if (disc != null) {
 			return buildDiscItemStackJson(disc, count);
+		}
+		PaintingDefinition painting = registry.paintings().get(id);
+		if (painting != null) {
+			return buildPaintingItemStackJson(painting, count);
 		}
 		return null;
 	}
@@ -156,6 +176,33 @@ public final class CeriumPackGenerator {
 			}
 		}
 
+		List<String> placeablePaintings = new ArrayList<>();
+		for (PaintingDefinition painting : registry.paintings().values()) {
+			JsonObject variant = buildPaintingVariantJson(painting);
+			entries.put("data/" + NAMESPACE + "/painting_variant/" + painting.id() + ".json", toJsonBytes(variant));
+
+			if (painting.placeable()) {
+				placeablePaintings.add(NAMESPACE + ":" + painting.id());
+			}
+
+			if (painting.recipe() != null) {
+				JsonObject result = buildPaintingItemStackJson(painting, painting.recipe().count());
+				JsonObject recipe = buildRecipeJson(painting.recipe(), result);
+				entries.put("data/" + NAMESPACE + "/recipe/" + painting.id() + ".json", toJsonBytes(recipe));
+			}
+		}
+
+		if (!placeablePaintings.isEmpty()) {
+			JsonObject tag = new JsonObject();
+			tag.addProperty("replace", false);
+			JsonArray values = new JsonArray();
+			for (String paintingId : placeablePaintings) {
+				values.add(paintingId);
+			}
+			tag.add("values", values);
+			entries.put("data/minecraft/tags/painting_variant/placeable.json", toJsonBytes(tag));
+		}
+
 		return Collections.unmodifiableMap(entries);
 	}
 
@@ -173,7 +220,7 @@ public final class CeriumPackGenerator {
 			food.lore().collectTranslations("item." + NAMESPACE + "." + food.id() + ".lore", localeTable);
 
 			if (food.textureFile() != null) {
-				addItemTextureEntries(entries, food.id(), food.textureFile());
+				addItemTextureEntries(entries, food.id(), food.textureFile(), "minecraft:item/generated");
 			}
 		}
 
@@ -183,7 +230,7 @@ public final class CeriumPackGenerator {
 			disc.lore().collectTranslations("item." + NAMESPACE + "." + disc.id() + ".lore", localeTable);
 
 			if (disc.textureFile() != null) {
-				addItemTextureEntries(entries, disc.id(), disc.textureFile());
+				addItemTextureEntries(entries, disc.id(), disc.textureFile(), "minecraft:item/template_music_disc");
 			}
 
 			if (disc.soundFile() != null) {
@@ -196,6 +243,21 @@ public final class CeriumPackGenerator {
 				soundsArray.add(soundSpec);
 				soundEntry.add("sounds", soundsArray);
 				soundsJson.add("music_disc." + disc.id(), soundEntry);
+			}
+		}
+
+		for (PaintingDefinition painting : registry.paintings().values()) {
+			if (painting.title() != null) {
+				painting.title().collectTranslations("painting." + NAMESPACE + "." + painting.id() + ".title", localeTable);
+			}
+			if (painting.author() != null) {
+				painting.author().collectTranslations("painting." + NAMESPACE + "." + painting.id() + ".author", localeTable);
+			}
+			if (painting.imageFile() != null) {
+				entries.put(
+					"assets/" + NAMESPACE + "/textures/painting/" + painting.id() + ".png",
+					readAsPngBytes(painting.imageFile())
+				);
 			}
 		}
 
@@ -262,7 +324,40 @@ public final class CeriumPackGenerator {
 		return new BuiltResourcePack(RESOURCE_PACK_UUID, outputZipPath, zipBytes, sha1);
 	}
 
-	private static void addItemTextureEntries(Map<String, byte[]> entries, String id, Path textureFile) throws IOException {
+	private static byte[] readAsPngBytes(Path imageFile) throws IOException {
+		byte[] raw = Files.readAllBytes(imageFile);
+		if (hasPngSignature(raw)) {
+			return raw;
+		}
+		BufferedImage image = ImageIO.read(imageFile.toFile());
+		if (image == null) {
+			throw new IOException("Unsupported or unreadable image file: " + imageFile);
+		}
+		ByteArrayOutputStream baos = new ByteArrayOutputStream();
+		if (!ImageIO.write(image, "png", baos)) {
+			throw new IOException("PNG encoder unavailable for image file: " + imageFile);
+		}
+		return baos.toByteArray();
+	}
+
+	private static boolean hasPngSignature(byte[] data) {
+		return data.length >= 8
+			&& data[0] == (byte) 0x89
+			&& data[1] == 0x50
+			&& data[2] == 0x4E
+			&& data[3] == 0x47
+			&& data[4] == 0x0D
+			&& data[5] == 0x0A
+			&& data[6] == 0x1A
+			&& data[7] == 0x0A;
+	}
+
+	private static void addItemTextureEntries(
+		Map<String, byte[]> entries,
+		String id,
+		Path textureFile,
+		String parentModel
+	) throws IOException {
 		JsonObject clientItem = new JsonObject();
 		JsonObject modelRef = new JsonObject();
 		modelRef.addProperty("type", "minecraft:model");
@@ -271,13 +366,31 @@ public final class CeriumPackGenerator {
 		entries.put("assets/" + NAMESPACE + "/items/" + id + ".json", toJsonBytes(clientItem));
 
 		JsonObject itemModel = new JsonObject();
-		itemModel.addProperty("parent", "minecraft:item/generated");
+		itemModel.addProperty("parent", parentModel);
 		JsonObject textures = new JsonObject();
 		textures.addProperty("layer0", NAMESPACE + ":item/" + id);
 		itemModel.add("textures", textures);
 		entries.put("assets/" + NAMESPACE + "/models/item/" + id + ".json", toJsonBytes(itemModel));
 
-		entries.put("assets/" + NAMESPACE + "/textures/item/" + id + ".png", Files.readAllBytes(textureFile));
+		entries.put("assets/" + NAMESPACE + "/textures/item/" + id + ".png", readAsPngBytes(textureFile));
+	}
+
+	private static JsonObject buildPaintingVariantJson(PaintingDefinition painting) {
+		JsonObject variant = new JsonObject();
+		variant.addProperty("asset_id", NAMESPACE + ":" + painting.id());
+		variant.addProperty("width", painting.width());
+		variant.addProperty("height", painting.height());
+		if (painting.title() != null) {
+			JsonObject titleComp = painting.title().toMinecraftComponent("painting." + NAMESPACE + "." + painting.id() + ".title");
+			titleComp.addProperty("color", "yellow");
+			variant.add("title", titleComp);
+		}
+		if (painting.author() != null) {
+			JsonObject authorComp = painting.author().toMinecraftComponent("painting." + NAMESPACE + "." + painting.id() + ".author");
+			authorComp.addProperty("color", "gray");
+			variant.add("author", authorComp);
+		}
+		return variant;
 	}
 
 	private static JsonObject buildJukeboxSongJson(DiscDefinition disc) {
