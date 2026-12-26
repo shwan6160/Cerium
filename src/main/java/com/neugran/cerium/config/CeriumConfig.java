@@ -18,6 +18,7 @@ public final class CeriumConfig {
 	private boolean disableTooExpensive;
 	private int tooExpensiveLimit;
 	private ResourcePackConfig resourcePack;
+	private PortalLinkingConfig portalLinking;
 
 	public CeriumConfig() {
 		this(
@@ -27,7 +28,8 @@ public final class CeriumConfig {
 			DEFAULT_ANVIL_COST_CAP,
 			true,
 			DEFAULT_TOO_EXPENSIVE_LIMIT,
-			ResourcePackConfig.defaults()
+			ResourcePackConfig.defaults(),
+			PortalLinkingConfig.defaults()
 		);
 	}
 
@@ -46,7 +48,8 @@ public final class CeriumConfig {
 			anvilCostCap,
 			disableTooExpensive,
 			tooExpensiveLimit,
-			ResourcePackConfig.defaults()
+			ResourcePackConfig.defaults(),
+			PortalLinkingConfig.defaults()
 		);
 	}
 
@@ -59,6 +62,28 @@ public final class CeriumConfig {
 		int tooExpensiveLimit,
 		ResourcePackConfig resourcePack
 	) {
+		this(
+			defaultMaxLevel,
+			excludeSingleLevelEnchantments,
+			enchantmentMaxLevels,
+			anvilCostCap,
+			disableTooExpensive,
+			tooExpensiveLimit,
+			resourcePack,
+			PortalLinkingConfig.defaults()
+		);
+	}
+
+	public CeriumConfig(
+		int defaultMaxLevel,
+		boolean excludeSingleLevelEnchantments,
+		Map<String, Integer> enchantmentMaxLevels,
+		int anvilCostCap,
+		boolean disableTooExpensive,
+		int tooExpensiveLimit,
+		ResourcePackConfig resourcePack,
+		PortalLinkingConfig portalLinking
+	) {
 		this.defaultMaxLevel = clampEnchantmentLevel(defaultMaxLevel);
 		this.excludeSingleLevelEnchantments = excludeSingleLevelEnchantments;
 		this.enchantmentMaxLevels = sanitizeOverrides(enchantmentMaxLevels);
@@ -66,6 +91,7 @@ public final class CeriumConfig {
 		this.disableTooExpensive = disableTooExpensive;
 		this.tooExpensiveLimit = Math.max(1, tooExpensiveLimit);
 		this.resourcePack = resourcePack == null ? ResourcePackConfig.defaults() : resourcePack.sanitized();
+		this.portalLinking = portalLinking == null ? PortalLinkingConfig.defaults() : portalLinking.sanitized();
 	}
 
 	public static CeriumConfig defaults() {
@@ -80,7 +106,8 @@ public final class CeriumConfig {
 			this.anvilCostCap,
 			this.disableTooExpensive,
 			this.tooExpensiveLimit,
-			this.resourcePack
+			this.resourcePack,
+			this.portalLinking
 		);
 	}
 
@@ -134,6 +161,40 @@ public final class CeriumConfig {
 
 	public ResourcePackConfig resourcePack() {
 		return resourcePack == null ? ResourcePackConfig.defaults() : resourcePack;
+	}
+
+	public PortalLinkingConfig portalLinking() {
+		return portalLinking == null ? PortalLinkingConfig.defaults() : portalLinking;
+	}
+
+	public static final class PortalLinkingConfig {
+		private boolean enabled;
+		private boolean reuseUnpairedExistingPortal;
+
+		public PortalLinkingConfig() {
+			this(true, true);
+		}
+
+		public PortalLinkingConfig(boolean enabled, boolean reuseUnpairedExistingPortal) {
+			this.enabled = enabled;
+			this.reuseUnpairedExistingPortal = reuseUnpairedExistingPortal;
+		}
+
+		public static PortalLinkingConfig defaults() {
+			return new PortalLinkingConfig();
+		}
+
+		public PortalLinkingConfig sanitized() {
+			return new PortalLinkingConfig(enabled, reuseUnpairedExistingPortal);
+		}
+
+		public boolean enabled() {
+			return enabled;
+		}
+
+		public boolean reuseUnpairedExistingPortal() {
+			return reuseUnpairedExistingPortal;
+		}
 	}
 
 	public static final class ResourcePackConfig {

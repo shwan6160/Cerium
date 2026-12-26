@@ -11,12 +11,16 @@ import com.mojang.serialization.JsonOps;
 import com.neugran.cerium.CeriumMod;
 import com.neugran.cerium.content.CeriumContentRegistry;
 import com.neugran.cerium.content.CeriumPackGenerator;
+import com.neugran.cerium.portal.PortalLinkStore;
+import com.neugran.cerium.portal.PortalPair;
 import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
@@ -24,6 +28,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public final class CeriumCommands {
@@ -38,7 +43,7 @@ public final class CeriumCommands {
 					Commands.literal("give")
 						.then(
 							Commands.argument("id", StringArgument.word())
-								.suggests(((ServerOnlyCustomSuggestion) CeriumCommands::suggestIds).toBrigadier())
+								.suggests(((ServerOnlyCustomSuggestion) CeriumCommands::suggestItemIds).toBrigadier())
 								.executes(ctx -> executeGive(ctx, StringArgument.getString(ctx, "id"), 1))
 								.then(
 									Commands.argument("count", IntegerArgument.integer(1, 64))
@@ -54,18 +59,58 @@ public final class CeriumCommands {
 					Commands.literal("list")
 						.executes(CeriumCommands::executeList)
 				)
+				.then(
+					Commands.literal("portals")
+						.then(
+							Commands.literal("list")
+								.executes(CeriumCommands::executePortalsList)
+						)
+						.then(
+							Commands.literal("unlink")
+								.then(
+									Commands.literal("here")
+										.executes(CeriumCommands::executePortalsUnlinkHere)
+								)
+								.then(
+									Commands.argument("id", StringArgument.word())
+										.suggests(((ServerOnlyCustomSuggestion) CeriumCommands::suggestPortalIds).toBrigadier())
+										.executes(ctx -> executePortalsUnlinkById(ctx, StringArgument.getString(ctx, "id")))
+								)
+						)
+				)
 		);
 	}
 
-	private static CompletableFuture<Suggestions> suggestIds(
+	private static CompletableFuture<Suggestions> suggestItemIds(
 		MinecraftServer server,
-		CommandContext<? extends net.minecraft.commands.suggestions.SuggestionContext> ctx,
+		CommandContext<? extends SuggestionContext> ctx,
 		SuggestionsBuilder builder
 	) {
 		String remaining = builder.getRemainingLowerCase();
 		for (String id : CeriumMod.getContentManager().registry().allItemIds()) {
 			if (id.startsWith(remaining)) {
 				builder.suggest(id);
+			}
+		}
+		return builder.buildFuture();
+	}
+
+	private static CompletableFuture<Suggestions> suggestPortalIds(
+		MinecraftServer server,
+		CommandContext<? extends SuggestionContext> ctx,
+		SuggestionsBuilder builder
+	) {
+		String remaining = builder.getRemainingLowerCase();
+		if ("here".startsWith(remaining)) {
+			builder.suggest("here");
+		}
+		if (server != null) {
+			PortalLinkStore store = CeriumMod.getPortalStore(server);
+			for (PortalPair pair : store.listPairs()) {
+				String shortId = pair.id().length() > 8 ? pair.id().substring(0, 8) : pair.id();
+				if (shortId.startsWith(remaining) || pair.id().startsWith(remaining)) {
+					builder.suggest(shortId);
+				}
 			}
 		}
 		return builder.buildFuture();
@@ -118,5 +163,47 @@ public final class CeriumCommands {
 			true
 		);
 		return 1;
+	}
+
+	private static int executePortalsList(CommandContext<CommandSourceStack> ctx) {
+		CommandSourceStack source = ctx.getSource();
+		PortalLinkStore store = CeriumMod.getPortalStore(source.getServer());
+		List<PortalPair> pairs = store.listPairs();
+		if (pairs.isEmpty()) {
+			source.sendSuccess(() -> Component.literal("No Cerium portal links recorded."), false);
+			return 0;
+		}
+		source.sendSuccess(() -> Component.literal("Cerium portal links (" + pairs.size() + "):"), false);
+		for (PortalPair pair : pairs) {
+			String shortId = pair.id().length() > 8 ? pair.id().substring(0, 8) : pair.id();
+			String line = " - [" + shortId + "] " + pair.a().formatShort() + " <-> " + pair.b().formatShort();
+			source.sendSuccess(() -> Component.literal(line), false);
+		}
+		return pairs.size();
+	}
+
+	private static int executePortalsUnlinkById(CommandContext<CommandSourceStack> ctx, String idOrPrefix) {
+		CommandSourceStack source = ctx.getSource();
+		PortalLinkStore store = CeriumMod.getPortalStore(source.getServer());
+		if (store.unlinkById(idOrPrefix)) {
+			source.sendSuccess(() -> Component.literal("Unlinked Cerium portal pair: " + idOrPrefix), true);
+			return 1;
+		}
+		source.sendFailure(Component.literal("No unique Cerium portal link matched: " + idOrPrefix));
+		return 0;
+	}
+
+	private static int executePortalsUnlinkHere(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		CommandSourceStack source = ctx.getSource();
+		ServerPlayer player = source.getPlayerOrException();
+		String dim = player.level().dimension().identifier().toString();
+		BlockPos pos = player.blockPosition();
+		PortalLinkStore store = CeriumMod.getPortalStore(source.getServer());
+		if (store.unlinkAt(dim, pos.getX(), pos.getY(), pos.getZ())) {
+			source.sendSuccess(() -> Component.literal("Unlinked Cerium portal at your current position."), true);
+			return 1;
+		}
+		source.sendFailure(Component.literal("No Cerium portal link found at your current position."));
+		return 0;
 	}
 }

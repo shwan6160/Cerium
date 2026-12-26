@@ -8,7 +8,8 @@
 		"BuiltInPackSourceMixin",
 		"PlayerListMixin",
 		"MinecraftServerMixin",
-		"CommandsMixin"
+		"CommandsMixin",
+		"NetherPortalBlockMixin"
 	],
 	"client": [
 		"client.ClientPackSourceMixin"

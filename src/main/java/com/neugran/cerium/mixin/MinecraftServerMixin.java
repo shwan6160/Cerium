@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MinecraftServerMixin {
 	@Inject(method = "stopServer", at = @At("TAIL"))
 	private void cerium$onServerStopping(CallbackInfo ci) {
-		CeriumMod.onServerStopping();
+		CeriumMod.onServerStopping((MinecraftServer) (Object) this);
 	}
 }
