@@ -1,5 +1,7 @@
 package com.neugran.cerium;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.neugran.cerium.config.CeriumConfig;
 import com.neugran.cerium.config.CeriumConfigManager;
 import org.junit.jupiter.api.Test;
@@ -79,5 +81,37 @@ class CeriumConfigTest {
 
 		assertEquals(CeriumConfig.DEFAULT_MAX_LEVEL, config.defaultMaxLevel());
 		assertTrue(config.excludeSingleLevelEnchantments());
+	}
+
+	@Test
+	void migratesOldConfigFileOnDiskPreservingExistingValues() throws IOException {
+		Path configPath = tempDir.resolve("legacy.json");
+		Files.writeString(configPath, """
+			{
+			  "defaultMaxLevel": 12,
+			  "excludeSingleLevelEnchantments": true,
+			  "enchantmentMaxLevels": {
+			    "minecraft:sharpness": 15
+			  },
+			  "anvilCostCap": 35,
+			  "disableTooExpensive": true,
+			  "tooExpensiveLimit": 40
+			}
+			""", StandardCharsets.UTF_8);
+
+		CeriumConfig config = CeriumConfigManager.loadOrCreate(configPath);
+
+		assertEquals(12, config.defaultMaxLevel());
+		assertEquals(35, config.anvilCostCap());
+		assertTrue(config.portalLinking().enabled());
+		assertTrue(config.portalLinking().applyToPlayers());
+		assertTrue(config.portalLinking().applyToVehicles());
+		assertFalse(config.portalLinking().applyToOtherEntities());
+
+		JsonObject saved = JsonParser.parseString(Files.readString(configPath, StandardCharsets.UTF_8)).getAsJsonObject();
+		assertEquals(12, saved.get("defaultMaxLevel").getAsInt());
+		assertTrue(saved.has("resourcePack"));
+		assertTrue(saved.has("portalLinking"));
+		assertFalse(saved.getAsJsonObject("portalLinking").get("applyToOtherEntities").getAsBoolean());
 	}
 }

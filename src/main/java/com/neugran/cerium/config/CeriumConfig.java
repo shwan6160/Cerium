@@ -170,14 +170,30 @@ public final class CeriumConfig {
 	public static final class PortalLinkingConfig {
 		private boolean enabled;
 		private boolean reuseUnpairedExistingPortal;
+		private boolean applyToPlayers;
+		private boolean applyToVehicles;
+		private boolean applyToOtherEntities;
 
 		public PortalLinkingConfig() {
-			this(true, true);
+			this(true, true, true, true, false);
 		}
 
 		public PortalLinkingConfig(boolean enabled, boolean reuseUnpairedExistingPortal) {
+			this(enabled, reuseUnpairedExistingPortal, true, true, false);
+		}
+
+		public PortalLinkingConfig(
+			boolean enabled,
+			boolean reuseUnpairedExistingPortal,
+			boolean applyToPlayers,
+			boolean applyToVehicles,
+			boolean applyToOtherEntities
+		) {
 			this.enabled = enabled;
 			this.reuseUnpairedExistingPortal = reuseUnpairedExistingPortal;
+			this.applyToPlayers = applyToPlayers;
+			this.applyToVehicles = applyToVehicles;
+			this.applyToOtherEntities = applyToOtherEntities;
 		}
 
 		public static PortalLinkingConfig defaults() {
@@ -185,7 +201,13 @@ public final class CeriumConfig {
 		}
 
 		public PortalLinkingConfig sanitized() {
-			return new PortalLinkingConfig(enabled, reuseUnpairedExistingPortal);
+			return new PortalLinkingConfig(
+				enabled,
+				reuseUnpairedExistingPortal,
+				applyToPlayers,
+				applyToVehicles,
+				applyToOtherEntities
+			);
 		}
 
 		public boolean enabled() {
@@ -194,6 +216,31 @@ public final class CeriumConfig {
 
 		public boolean reuseUnpairedExistingPortal() {
 			return reuseUnpairedExistingPortal;
+		}
+
+		public boolean applyToPlayers() {
+			return applyToPlayers;
+		}
+
+		public boolean applyToVehicles() {
+			return applyToVehicles;
+		}
+
+		public boolean applyToOtherEntities() {
+			return applyToOtherEntities;
+		}
+
+		public boolean shouldApply(boolean isPlayer, boolean isVehicle) {
+			if (!enabled) {
+				return false;
+			}
+			if (isPlayer) {
+				return applyToPlayers;
+			}
+			if (isVehicle) {
+				return applyToVehicles;
+			}
+			return applyToOtherEntities;
 		}
 	}
 

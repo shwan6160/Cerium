@@ -2,12 +2,13 @@ package com.neugran.cerium.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,13 +31,27 @@ public final class CeriumConfigManager {
 			return defaults;
 		}
 
-		try (Reader reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
-			CeriumConfig parsed = GSON.fromJson(reader, CeriumConfig.class);
+		try {
+			String rawJson = Files.readString(configPath, StandardCharsets.UTF_8);
+			JsonElement rawElement = JsonParser.parseString(rawJson);
+			if (rawElement == null || !rawElement.isJsonObject()) {
+				LOGGER.warn("Cerium config at {} was empty; using defaults.", configPath);
+				return CeriumConfig.defaults();
+			}
+
+			CeriumConfig parsed = GSON.fromJson(rawElement, CeriumConfig.class);
 			if (parsed == null) {
 				LOGGER.warn("Cerium config at {} was empty; using defaults.", configPath);
 				return CeriumConfig.defaults();
 			}
-			return parsed.sanitized();
+
+			CeriumConfig sanitized = parsed.sanitized();
+			JsonElement sanitizedElement = GSON.toJsonTree(sanitized);
+			if (!rawElement.equals(sanitizedElement)) {
+				save(configPath, sanitized);
+				LOGGER.info("Updated Cerium config at {} to include latest schema fields.", configPath);
+			}
+			return sanitized;
 		} catch (IOException | JsonParseException e) {
 			LOGGER.warn("Failed to read Cerium config at {}; falling back to defaults.", configPath, e);
 			return CeriumConfig.defaults();

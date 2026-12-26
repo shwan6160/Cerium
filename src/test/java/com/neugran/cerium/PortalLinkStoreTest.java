@@ -1,5 +1,6 @@
 package com.neugran.cerium;
 
+import com.neugran.cerium.config.CeriumConfig;
 import com.neugran.cerium.portal.PortalEndpoint;
 import com.neugran.cerium.portal.PortalLinkStore;
 import com.neugran.cerium.portal.PortalPair;
@@ -77,5 +78,21 @@ class PortalLinkStoreTest {
 		// Unlink by coordinates
 		assertTrue(store.unlinkAt("minecraft:overworld", 101, 65, 0));
 		assertTrue(store.listPairs().isEmpty());
+	}
+
+	@Test
+	void appliesPortalLinkingPolicyByEntityCategory() {
+		CeriumConfig.PortalLinkingConfig defaults = CeriumConfig.PortalLinkingConfig.defaults();
+		assertTrue(defaults.shouldApply(true, false));   // player
+		assertTrue(defaults.shouldApply(true, true));    // player riding vehicle
+		assertTrue(defaults.shouldApply(false, true));   // empty minecart / boat
+		assertFalse(defaults.shouldApply(false, false)); // mobs / items (preserves many-to-one farms)
+
+		CeriumConfig.PortalLinkingConfig allEnabled = new CeriumConfig.PortalLinkingConfig(true, true, true, true, true);
+		assertTrue(allEnabled.shouldApply(false, false));
+
+		CeriumConfig.PortalLinkingConfig disabled = new CeriumConfig.PortalLinkingConfig(false, true, true, true, true);
+		assertFalse(disabled.shouldApply(true, false));
+		assertFalse(disabled.shouldApply(false, true));
 	}
 }

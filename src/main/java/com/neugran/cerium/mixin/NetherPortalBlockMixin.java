@@ -8,11 +8,13 @@ import com.neugran.cerium.portal.PortalPair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.BlockUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
 import net.minecraft.world.entity.ai.village.poi.PoiTypeIds;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -52,7 +54,7 @@ public abstract class NetherPortalBlockMixin {
 		CallbackInfoReturnable<TeleportTransition> cir
 	) {
 		CeriumConfig.PortalLinkingConfig portalConfig = CeriumMod.getConfig().portalLinking();
-		if (!portalConfig.enabled()) {
+		if (!cerium$shouldApplyToEntity(entity, portalConfig)) {
 			return;
 		}
 		if (!(entity.level() instanceof ServerLevel sourceLevel)) {
@@ -106,7 +108,15 @@ public abstract class NetherPortalBlockMixin {
 				BlockPos exitPos = unpairedPos.get();
 				BlockUtil.FoundRectangle exitRect = cerium$getPortalRectangle(newLevel, exitPos);
 				PortalEndpoint exitEndpoint = cerium$endpointFromRectangle(targetDim, newLevel, exitRect);
-				store.link(entryEndpoint, exitEndpoint);
+				PortalPair linked = store.link(entryEndpoint, exitEndpoint);
+				CeriumMod.LOGGER.info(
+					"Cerium linked portal [{}] {} <-> {} (entity={}, class={})",
+					linked.id().substring(0, 8),
+					entryEndpoint.formatShort(),
+					exitEndpoint.formatShort(),
+					entity.getType().toShortString(),
+					entity.getClass().getSimpleName()
+				);
 				TeleportTransition.PostTeleportTransition post =
 					TeleportTransition.PLAY_PORTAL_SOUND.then(e -> e.placePortalTicket(exitPos));
 				cir.setReturnValue(getDimensionTransitionFromExit(entity, entryPos, exitRect, newLevel, post));
@@ -132,10 +142,26 @@ public abstract class NetherPortalBlockMixin {
 
 		BlockUtil.FoundRectangle createdRect = created.get();
 		PortalEndpoint exitEndpoint = cerium$endpointFromRectangle(targetDim, newLevel, createdRect);
-		store.link(entryEndpoint, exitEndpoint);
+		PortalPair linked = store.link(entryEndpoint, exitEndpoint);
+		CeriumMod.LOGGER.info(
+			"Cerium linked portal [{}] {} <-> {} (entity={}, class={})",
+			linked.id().substring(0, 8),
+			entryEndpoint.formatShort(),
+			exitEndpoint.formatShort(),
+			entity.getType().toShortString(),
+			entity.getClass().getSimpleName()
+		);
 		TeleportTransition.PostTeleportTransition post =
 			TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET);
 		cir.setReturnValue(getDimensionTransitionFromExit(entity, entryPos, createdRect, newLevel, post));
+	}
+
+	@Unique
+	private static boolean cerium$shouldApplyToEntity(Entity entity, CeriumConfig.PortalLinkingConfig config) {
+		boolean isPlayer = entity instanceof ServerPlayer
+			|| entity.getPassengers().stream().anyMatch(passenger -> passenger instanceof ServerPlayer);
+		boolean isVehicle = entity instanceof VehicleEntity;
+		return config.shouldApply(isPlayer, isVehicle);
 	}
 
 	@Unique

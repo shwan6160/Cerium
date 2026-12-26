@@ -30,14 +30,17 @@ public final class CeriumMod implements ModInitializer {
 		reloadConfig();
 		reloadContent();
 		LOGGER.info(
-			"Cerium initialized (defaultMaxLevel={}, excludeSingleLevel={}, overrides={}, anvilCostCap={}, disableTooExpensive={}, tooExpensiveLimit={}, portalLinking={})",
+			"Cerium initialized (defaultMaxLevel={}, excludeSingleLevel={}, overrides={}, anvilCostCap={}, disableTooExpensive={}, tooExpensiveLimit={}, portalLinking={}[players={}, vehicles={}, other={}])",
 			config.defaultMaxLevel(),
 			config.excludeSingleLevelEnchantments(),
 			config.enchantmentMaxLevels().size(),
 			config.anvilCostCap(),
 			config.disableTooExpensive(),
 			config.tooExpensiveLimit(),
-			config.portalLinking().enabled()
+			config.portalLinking().enabled(),
+			config.portalLinking().applyToPlayers(),
+			config.portalLinking().applyToVehicles(),
+			config.portalLinking().applyToOtherEntities()
 		);
 	}
 
